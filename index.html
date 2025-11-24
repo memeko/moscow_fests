@@ -153,24 +153,24 @@
     if (!dateStr) return null;
     const raw = dateStr.trim();
 
-    // Попытка 1: заменить пробел на 'T' => более похоже на ISO
-    let isoLike = raw.replace(" ", "T");
-    let d = new Date(isoLike);
-    if (!isNaN(d)) return d;
+    // Берём только часть до первого пробела: "2025-12-06 05:00:00" -> "2025-12-06"
+    const dayPart = raw.split(" ")[0]; 
 
-    // Попытка 2: взять только YYYY-MM-DD
-    const short = raw.slice(0, 10); // "2025-12-06"
-    d = new Date(short);
-    if (!isNaN(d)) return d;
+    const d = new Date(dayPart); // формат YYYY-MM-DD
+    if (isNaN(d)) return null;
 
-    return null;
+    // Нормализуем к полуночи
+    d.setHours(0, 0, 0, 0);
+    return d;
   }
 
   function isFuture(dateStr) {
     const d = parseDateSafe(dateStr);
     if (!d) return false;
+
     const today = new Date();
     today.setHours(0,0,0,0);
+
     return d >= today;
   }
 
@@ -194,7 +194,6 @@
     cards.forEach(card => {
       const title = card.querySelector('[itemprop="name"]')?.textContent?.trim() || null;
 
-      // Город: сначала meta[addressLocality], если нет — span[itemprop="name"] внутри location
       let locality = "";
       const metaLoc = card.querySelector('meta[itemprop="addressLocality"]');
       if (metaLoc && metaLoc.content) {
@@ -212,8 +211,8 @@
       }
     });
 
-    // сортируем по дате
-    return events.sort((a,b) => {
+    // сортируем по дате, используя уже нормализованный parseDateSafe
+    return events.sort((a, b) => {
       const da = parseDateSafe(a.startDate) || new Date(8640000000000000);
       const db = parseDateSafe(b.startDate) || new Date(8640000000000000);
       return da - db;
