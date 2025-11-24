@@ -18,7 +18,7 @@
 
   body {
     margin: 0;
- /*   background: radial-gradient(circle at top, #1b1b2b 0, #050509 55%); */
+    /*background: radial-gradient(circle at top, #1b1b2b 0, #050509 55%);*/
     font-family: system-ui, -apple-system, sans-serif;
     color: var(--text-main);
     padding: 20px;
@@ -50,6 +50,11 @@
     font-size: 11px;
     letter-spacing: 0.06em;
     text-transform: uppercase;
+  }
+
+  .card-subtitle-small {
+    font-size: 11px;
+    color: var(--text-muted);
   }
 
   .card-title {
@@ -100,6 +105,11 @@
     margin-top: 4px;
     font-size: 10px;
     color: var(--accent);
+    text-decoration: none;
+  }
+
+  .item-link:hover {
+    text-decoration: underline;
   }
 
   .divider {
@@ -131,18 +141,18 @@
 <div class="card">
   <div class="card-header-line">
     <div class="card-pill">cosplay2 · moscow</div>
-    <div class="card-subtitle" id="updatedInfo">…</div>
+    <div class="card-subtitle-small" id="updatedInfo">обновление…</div>
   </div>
 
-  <div class="card-title">Ближайшие фестивали</div>
-  <div class="card-subtitle">Город: Москва · только будущие даты</div>
+  <div class="card-title">Фестивали в Москве</div>
+  <div class="card-subtitle">Выводим все карточки с городом «Москва», без фильтра по времени.</div>
 
   <div class="status" id="status">Загружаем…</div>
 
   <ul id="festList"></ul>
 
   <div class="divider"><div class="divider-star"></div></div>
-  <div class="footer-note">Источник: cosplay2.ru</div>
+  <div class="footer-note">Источник: cosplay2.ru · парсинг eventcard / startDate / addressLocality</div>
 </div>
 
 <script>
@@ -152,31 +162,16 @@
   function parseDateSafe(dateStr) {
     if (!dateStr) return null;
     const raw = dateStr.trim();
-
-    // Берём только часть до первого пробела: "2025-12-06 05:00:00" -> "2025-12-06"
-    const dayPart = raw.split(" ")[0]; 
-
-    const d = new Date(dayPart); // формат YYYY-MM-DD
+    const dayPart = raw.split(" ")[0]; // "2025-12-06 05:00:00" → "2025-12-06"
+    const d = new Date(dayPart);
     if (isNaN(d)) return null;
-
-    // Нормализуем к полуночи
-    d.setHours(0, 0, 0, 0);
+    d.setHours(0,0,0,0);
     return d;
-  }
-
-  function isFuture(dateStr) {
-    const d = parseDateSafe(dateStr);
-    if (!d) return false;
-
-    const today = new Date();
-    today.setHours(0,0,0,0);
-
-    return d >= today;
   }
 
   function formatDate(dateStr) {
     const d = parseDateSafe(dateStr);
-    if (!d) return dateStr;
+    if (!d) return dateStr || "";
     return d.toLocaleDateString("ru-RU", {
       day: "2-digit",
       month: "long",
@@ -206,15 +201,19 @@
       const startDate = card.querySelector('meta[itemprop="startDate"]')?.content || null;
       const url = card.querySelector('meta[itemprop="url"]')?.content || card.href;
 
-      if (locality && /москва/i.test(locality) && startDate && isFuture(startDate)) {
+      // Только Москва, без проверки "будущее/прошлое"
+      if (locality && /москва/i.test(locality)) {
         events.push({ title, startDate, url });
       }
     });
 
-    // сортируем по дате, используя уже нормализованный parseDateSafe
+    // Попробуем отсортировать по дате, если она есть
     return events.sort((a, b) => {
-      const da = parseDateSafe(a.startDate) || new Date(8640000000000000);
-      const db = parseDateSafe(b.startDate) || new Date(8640000000000000);
+      const da = parseDateSafe(a.startDate);
+      const db = parseDateSafe(b.startDate);
+      if (!da && !db) return 0;
+      if (!da) return 1;
+      if (!db) return -1;
       return da - db;
     });
   }
@@ -236,11 +235,11 @@
       list.innerHTML = "";
 
       if (!events.length) {
-        status.textContent = "Нет будущих мероприятий в Москве.";
+        status.textContent = "Фестивали с городом «Москва» не найдены.";
         return;
       }
 
-      status.textContent = "Найдено событий: " + events.length;
+      status.textContent = "Найдено московских фестивалей: " + events.length;
 
       events.forEach(ev => {
         const li = document.createElement("li");
@@ -248,28 +247,36 @@
 
         const title = document.createElement("div");
         title.className = "item-title";
-        title.textContent = ev.title;
+        title.textContent = ev.title || "Без названия";
 
         const date = document.createElement("div");
         date.className = "item-date";
-        date.textContent = formatDate(ev.startDate);
-
-        const link = document.createElement("a");
-        link.className = "item-link";
-        link.href = ev.url;
-        link.target = "_blank";
-        link.textContent = "Открыть сайт →";
+        date.textContent = ev.startDate
+          ? "Дата: " + formatDate(ev.startDate)
+          : "Дата не указана";
 
         li.appendChild(title);
         li.appendChild(date);
-        li.appendChild(link);
+
+        if (ev.url) {
+          const link = document.createElement("a");
+          link.className = "item-link";
+          link.href = ev.url;
+          link.target = "_blank";
+          link.textContent = "Открыть сайт →";
+          li.appendChild(link);
+        }
+
         list.appendChild(li);
       });
 
       updated.textContent = "Обновлено: " +
         new Date().toLocaleString("ru-RU", {
-          day:"2-digit", month:"2-digit", year:"numeric",
-          hour:"2-digit", minute:"2-digit"
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+          hour: "2-digit",
+          minute: "2-digit"
         });
 
     } catch (err) {
@@ -280,7 +287,6 @@
 
   load();
 </script>
-
 
 </body>
 </html>
