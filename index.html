@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Фестивали в Москве · Cosplay2</title>
+<style>
+  :root {
+    --bg: #0b0b10;
+    --card-bg: #13131b;
+    --accent: #b37aff;
+    --accent-soft: rgba(179,122,255,0.18);
+    --text-main: #f5f5f7;
+    --text-muted: #a0a0b3;
+    --border: #252538;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+ /*   background: radial-gradient(circle at top, #1b1b2b 0, #050509 55%); */
+    font-family: system-ui, -apple-system, sans-serif;
+    color: var(--text-main);
+    padding: 20px;
+    display: flex;
+    justify-content: center;
+  }
+
+  .card {
+    background: radial-gradient(circle at top left, #1f172a 0, #111118 55%);
+    border-radius: 18px;
+    border: 1px solid var(--border);
+    box-shadow: 0 18px 45px rgba(0,0,0,0.7);
+    padding: 20px 22px;
+    width: 100%;
+    max-width: 520px;
+  }
+
+  .card-header-line {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 6px;
+  }
+
+  .card-pill {
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .card-title {
+    font-size: 18px;
+    font-weight: 600;
+    margin-bottom: 2px;
+  }
+
+  .card-subtitle {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-bottom: 12px;
+  }
+
+  .status {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+  }
+
+  ul {
+    list-style: none;
+    margin: 0 0 10px;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .item {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.06);
+    padding: 8px 10px;
+    border-radius: 12px;
+  }
+
+  .item-title {
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .item-date {
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .item-link {
+    margin-top: 4px;
+    font-size: 10px;
+    color: var(--accent);
+  }
+
+  .divider {
+    height: 2px;
+    margin: 12px 0;
+    background: linear-gradient(90deg, transparent, rgba(179,122,255,0.45), transparent);
+    position: relative;
+  }
+
+  .divider-star {
+    width: 6px;
+    height: 6px;
+    position: absolute;
+    right: 0;
+    top: -2px;
+    border-radius: 50%;
+    background: white;
+    box-shadow: 0 0 12px rgba(179,122,255,1);
+  }
+
+  .footer-note {
+    font-size: 10px;
+    color: var(--text-muted);
+  }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <div class="card-header-line">
+    <div class="card-pill">cosplay2 · moscow</div>
+    <div class="card-subtitle" id="updatedInfo">…</div>
+  </div>
+
+  <div class="card-title">Ближайшие фестивали</div>
+  <div class="card-subtitle">Город: Москва · только будущие даты</div>
+
+  <div class="status" id="status">Загружаем…</div>
+
+  <ul id="festList"></ul>
+
+  <div class="divider"><div class="divider-star"></div></div>
+  <div class="footer-note">Источник: cosplay2.ru</div>
+</div>
+
+<script>
+  const SOURCE_URL = "https://cosplay2.ru/";
+  const PROXY = "https://api.allorigins.win/raw?url=" + encodeURIComponent(SOURCE_URL);
+
+  function isFuture(dateStr) {
+    const d = new Date(dateStr);
+    if (isNaN(d)) return false;
+    const today = new Date();
+    today.setHours(0,0,0,0);
+    return d >= today;
+  }
+
+  function formatDate(dateStr) {
+    const d = new Date(dateStr);
+    if (isNaN(d)) return dateStr;
+    return d.toLocaleDateString("ru-RU", { day:"2-digit", month:"long", year:"numeric" });
+  }
+
+  function extractEvents(html) {
+    const container = document.createElement("div");
+    container.innerHTML = html;
+
+    const cards = container.querySelectorAll("a.eventcard");
+    const events = [];
+
+    cards.forEach(card => {
+      const title = card.querySelector('[itemprop="name"]')?.textContent?.trim() || null;
+      const locality = card.querySelector('meta[itemprop="addressLocality"]')?.content || "";
+      const startDate = card.querySelector('meta[itemprop="startDate"]')?.content || null;
+      const url = card.querySelector('meta[itemprop="url"]')?.content || card.href;
+
+      if (locality && /москва/i.test(locality) && startDate && isFuture(startDate)) {
+        events.push({ title, startDate, url });
+      }
+    });
+
+    return events.sort((a,b)=> new Date(a.startDate)-new Date(b.startDate));
+  }
+
+  async function load() {
+    const status = document.getElementById("status");
+    const list = document.getElementById("festList");
+    const updated = document.getElementById("updatedInfo");
+
+    try {
+      status.textContent = "Подключаемся к cosplay2.ru…";
+
+      const res = await fetch(PROXY);
+      if (!res.ok) throw new Error("HTTP " + res.status);
+
+      const html = await res.text();
+      const events = extractEvents(html);
+
+      list.innerHTML = "";
+
+      if (!events.length) {
+        status.textContent = "Нет будущих мероприятий в Москве.";
+        return;
+      }
+
+      status.textContent = "Найдено событий: " + events.length;
+
+      events.forEach(ev => {
+        const li = document.createElement("li");
+        li.className = "item";
+
+        const title = document.createElement("div");
+        title.className = "item-title";
+        title.textContent = ev.title;
+
+        const date = document.createElement("div");
+        date.className = "item-date";
+        date.textContent = formatDate(ev.startDate);
+
+        const link = document.createElement("a");
+        link.className = "item-link";
+        link.href = ev.url;
+        link.target = "_blank";
+        link.textContent = "Открыть сайт →";
+
+        li.appendChild(title);
+        li.appendChild(date);
+        li.appendChild(link);
+
+        list.appendChild(li);
+      });
+
+      updated.textContent = "Обновлено: " +
+        new Date().toLocaleString("ru-RU", { day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit" });
+
+    } catch (err) {
+      status.textContent = "Ошибка загрузки данных.";
+    }
+  }
+
+  load();
+</script>
+
+</body>
+</html>
