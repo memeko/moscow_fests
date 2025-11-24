@@ -149,18 +149,39 @@
   const SOURCE_URL = "https://cosplay2.ru/";
   const PROXY = "https://api.allorigins.win/raw?url=" + encodeURIComponent(SOURCE_URL);
 
+  function parseDateSafe(dateStr) {
+    if (!dateStr) return null;
+    const raw = dateStr.trim();
+
+    // Попытка 1: заменить пробел на 'T' => более похоже на ISO
+    let isoLike = raw.replace(" ", "T");
+    let d = new Date(isoLike);
+    if (!isNaN(d)) return d;
+
+    // Попытка 2: взять только YYYY-MM-DD
+    const short = raw.slice(0, 10); // "2025-12-06"
+    d = new Date(short);
+    if (!isNaN(d)) return d;
+
+    return null;
+  }
+
   function isFuture(dateStr) {
-    const d = new Date(dateStr);
-    if (isNaN(d)) return false;
+    const d = parseDateSafe(dateStr);
+    if (!d) return false;
     const today = new Date();
     today.setHours(0,0,0,0);
     return d >= today;
   }
 
   function formatDate(dateStr) {
-    const d = new Date(dateStr);
-    if (isNaN(d)) return dateStr;
-    return d.toLocaleDateString("ru-RU", { day:"2-digit", month:"long", year:"numeric" });
+    const d = parseDateSafe(dateStr);
+    if (!d) return dateStr;
+    return d.toLocaleDateString("ru-RU", {
+      day: "2-digit",
+      month: "long",
+      year: "numeric"
+    });
   }
 
   function extractEvents(html) {
@@ -172,7 +193,17 @@
 
     cards.forEach(card => {
       const title = card.querySelector('[itemprop="name"]')?.textContent?.trim() || null;
-      const locality = card.querySelector('meta[itemprop="addressLocality"]')?.content || "";
+
+      // Город: сначала meta[addressLocality], если нет — span[itemprop="name"] внутри location
+      let locality = "";
+      const metaLoc = card.querySelector('meta[itemprop="addressLocality"]');
+      if (metaLoc && metaLoc.content) {
+        locality = metaLoc.content;
+      } else {
+        const spanLoc = card.querySelector('small [itemprop="name"]');
+        if (spanLoc) locality = spanLoc.textContent.trim();
+      }
+
       const startDate = card.querySelector('meta[itemprop="startDate"]')?.content || null;
       const url = card.querySelector('meta[itemprop="url"]')?.content || card.href;
 
@@ -181,7 +212,12 @@
       }
     });
 
-    return events.sort((a,b)=> new Date(a.startDate)-new Date(b.startDate));
+    // сортируем по дате
+    return events.sort((a,b) => {
+      const da = parseDateSafe(a.startDate) || new Date(8640000000000000);
+      const db = parseDateSafe(b.startDate) || new Date(8640000000000000);
+      return da - db;
+    });
   }
 
   async function load() {
@@ -228,20 +264,24 @@
         li.appendChild(title);
         li.appendChild(date);
         li.appendChild(link);
-
         list.appendChild(li);
       });
 
       updated.textContent = "Обновлено: " +
-        new Date().toLocaleString("ru-RU", { day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit" });
+        new Date().toLocaleString("ru-RU", {
+          day:"2-digit", month:"2-digit", year:"numeric",
+          hour:"2-digit", minute:"2-digit"
+        });
 
     } catch (err) {
-      status.textContent = "Ошибка загрузки данных.";
+      console.error(err);
+      status.textContent = "Ошибка загрузки данных: " + err.message;
     }
   }
 
   load();
 </script>
+
 
 </body>
 </html>
